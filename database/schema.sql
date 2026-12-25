@@ -1,185 +1,57 @@
--- EnergiTrack
--- Steel Plant Energy Management Database
--- PostgreSQL Schema
+-- EnergiTrack v2: steel plant energy-shortage simulator (PostgreSQL)
+-- Units: ton, MWh (= average MW over one hour), thousand Nm3 of gas (km3).
 
 CREATE TABLE production_unit (
-    production_unit_id SERIAL PRIMARY KEY,
-    name VARCHAR(100) NOT NULL,
-    code VARCHAR(50) UNIQUE NOT NULL,
-    description TEXT,
-    capacity NUMERIC(12, 2)
-        CHECK (capacity >= 0),
-    status VARCHAR(30) NOT NULL
-        CHECK (status IN ('Active', 'Inactive', 'Maintenance')),
-    location VARCHAR(100)
+    unit_id        INT PRIMARY KEY,
+    code           VARCHAR(10) UNIQUE NOT NULL,
+    name           VARCHAR(60) NOT NULL,
+    capacity_tph   NUMERIC(8,2) NOT NULL CHECK (capacity_tph > 0),
+    min_load       NUMERIC(4,2) NOT NULL CHECK (min_load BETWEEN 0 AND 1),
+    elec_kwh_per_t NUMERIC(8,2) NOT NULL,
+    gas_m3_per_t   NUMERIC(8,2) NOT NULL
 );
 
 CREATE TABLE equipment (
-    equipment_id SERIAL PRIMARY KEY,
-    production_unit_id INT NOT NULL,
-    name VARCHAR(100) NOT NULL,
-    code VARCHAR(50) UNIQUE NOT NULL,
-
-    type VARCHAR(50) NOT NULL
-        CHECK (type IN (
-            'Rolling Mill',
-            'Furnace',
-            'Motor',
-            'Pump',
-            'Compressor',
-            'Other'
-        )),
-
-    rated_power NUMERIC(12, 2)
-        CHECK (rated_power >= 0),
-
-    capacity NUMERIC(12, 2)
-        CHECK (capacity >= 0),
-
-    installation_date DATE,
-
-    status VARCHAR(30) NOT NULL
-        CHECK (status IN (
-            'Active',
-            'Inactive',
-            'Maintenance'
-        )),
-
-    description TEXT,
-
-    FOREIGN KEY (production_unit_id)
-        REFERENCES production_unit(production_unit_id)
+    equipment_id    INT PRIMARY KEY,
+    unit_id         INT NOT NULL REFERENCES production_unit,
+    code            VARCHAR(20) UNIQUE NOT NULL,
+    name            VARCHAR(60) NOT NULL,
+    capacity_impact NUMERIC(4,2) NOT NULL CHECK (capacity_impact BETWEEN 0 AND 1)
 );
 
-CREATE TABLE product (
-    product_id SERIAL PRIMARY KEY,
-    name VARCHAR(100) NOT NULL,
-    code VARCHAR(50) UNIQUE NOT NULL,
-
-    type VARCHAR(50) NOT NULL
-        CHECK (type IN (
-            'Hot Rolled',
-            'Galvanized',
-            'Color Coated'
-        )),
-
-    unit_of_measure VARCHAR(20) NOT NULL
-        CHECK (unit_of_measure = 'ton'),
-
-    description TEXT
+CREATE TABLE maintenance (
+    maintenance_id INT PRIMARY KEY,
+    equipment_id   INT NOT NULL REFERENCES equipment,
+    start_time     TIMESTAMP NOT NULL,
+    end_time       TIMESTAMP NOT NULL CHECK (end_time > start_time),
+    type           VARCHAR(20) NOT NULL CHECK (type IN ('Preventive','Corrective'))
 );
 
-CREATE TABLE production_unit_product (
-    production_unit_id INT NOT NULL,
-    product_id INT NOT NULL,
-    capacity NUMERIC(12, 2)
-        CHECK (capacity >= 0),
-
-    PRIMARY KEY (production_unit_id, product_id),
-
-    FOREIGN KEY (production_unit_id)
-        REFERENCES production_unit(production_unit_id),
-
-    FOREIGN KEY (product_id)
-        REFERENCES product(product_id)
+-- Weather and the energy the plant is allowed to draw in each hour.
+CREATE TABLE plant_hour (
+    ts             TIMESTAMP PRIMARY KEY,
+    temperature_c  NUMERIC(5,1) NOT NULL,
+    elec_limit_mw  NUMERIC(8,1) NOT NULL CHECK (elec_limit_mw >= 0),
+    gas_limit_km3  NUMERIC(8,1) NOT NULL CHECK (gas_limit_km3 >= 0)
 );
 
-CREATE TABLE production_record (
-    production_record_id SERIAL PRIMARY KEY,
-    production_unit_id INT NOT NULL,
-    product_id INT NOT NULL,
-    timestamp TIMESTAMP NOT NULL,
-
-    production_quantity NUMERIC(12, 2) NOT NULL
-        CHECK (production_quantity >= 0),
-
-    scrap_quantity NUMERIC(12, 2) NOT NULL DEFAULT 0
-        CHECK (scrap_quantity >= 0),
-
-    FOREIGN KEY (production_unit_id, product_id)
-    REFERENCES production_unit_product(production_unit_id, product_id),
-
-    UNIQUE (production_unit_id, product_id, timestamp)
-);
-
-CREATE TABLE raw_material (
-    raw_material_id SERIAL PRIMARY KEY,
-    name VARCHAR(100) NOT NULL,
-    code VARCHAR(50) UNIQUE NOT NULL,
-    type VARCHAR(50) NOT NULL,
-    unit_of_measure VARCHAR(20) NOT NULL
-        CHECK (unit_of_measure = 'ton'),
-    description TEXT
-);
-
-CREATE TABLE material_consumption (
-    material_consumption_id SERIAL PRIMARY KEY,
-    production_record_id INT NOT NULL,
-    raw_material_id INT NOT NULL,
-    quantity NUMERIC(12, 2) NOT NULL
-        CHECK (quantity >= 0),
-
-    FOREIGN KEY (production_record_id)
-        REFERENCES production_record(production_record_id),
-
-    FOREIGN KEY (raw_material_id)
-        REFERENCES raw_material(raw_material_id)
-);
-
-CREATE TABLE energy_source (
-    energy_source_id SERIAL PRIMARY KEY,
-    name VARCHAR(50) NOT NULL,
-    code VARCHAR(30) UNIQUE NOT NULL,
-    unit_of_measure VARCHAR(20) NOT NULL,
-    description TEXT
-);
-
-CREATE TABLE energy_consumption (
-    energy_consumption_id SERIAL PRIMARY KEY,
-    equipment_id INT NOT NULL,
-    energy_source_id INT NOT NULL,
-    timestamp TIMESTAMP NOT NULL,
-    consumption_amount NUMERIC(14, 2) NOT NULL
-        CHECK (consumption_amount >= 0),
-
-    FOREIGN KEY (equipment_id)
-        REFERENCES equipment(equipment_id),
-
-    FOREIGN KEY (energy_source_id)
-        REFERENCES energy_source(energy_source_id),
-
-    UNIQUE (equipment_id, energy_source_id, timestamp)
+CREATE TABLE unit_operation (
+    ts              TIMESTAMP NOT NULL REFERENCES plant_hour,
+    unit_id         INT NOT NULL REFERENCES production_unit,
+    planned_ton     NUMERIC(10,2) NOT NULL CHECK (planned_ton >= 0),
+    production_ton  NUMERIC(10,2) NOT NULL CHECK (production_ton >= 0),
+    elec_mwh        NUMERIC(10,2) NOT NULL CHECK (elec_mwh >= 0),
+    gas_km3         NUMERIC(10,3) NOT NULL CHECK (gas_km3 >= 0),
+    input_stock_ton NUMERIC(12,2),          -- feedstock at start of hour (NULL for DRI)
+    limiting_factor VARCHAR(20) NOT NULL
+        CHECK (limiting_factor IN ('none','electricity','gas','maintenance','feedstock')),
+    PRIMARY KEY (ts, unit_id)
 );
 
 CREATE TABLE energy_tariff (
-    energy_tariff_id SERIAL PRIMARY KEY,
-    energy_source_id INT NOT NULL,
+    source     VARCHAR(4) NOT NULL CHECK (source IN ('ELEC','GAS')),
     start_date DATE NOT NULL,
-    end_date DATE NOT NULL,
-    price_per_unit NUMERIC(12, 4) NOT NULL
-        CHECK (price_per_unit >= 0),
-
-    CHECK (end_date >= start_date),
-
-    FOREIGN KEY (energy_source_id)
-        REFERENCES energy_source(energy_source_id)
-);
-CREATE TABLE maintenance (
-    maintenance_id SERIAL PRIMARY KEY,
-    equipment_id INT NOT NULL,
-    start_time TIMESTAMP NOT NULL,
-    end_time TIMESTAMP NOT NULL,
-
-    type VARCHAR(30) NOT NULL
-        CHECK (type IN ('Preventive', 'Corrective')),
-
-    cost NUMERIC(12, 2)
-        CHECK (cost >= 0),
-
-    description TEXT,
-
-    CHECK (end_time >= start_time),
-
-    FOREIGN KEY (equipment_id)
-        REFERENCES equipment(equipment_id)
+    end_date   DATE NOT NULL CHECK (end_date >= start_date),
+    price      NUMERIC(10,4) NOT NULL,      -- fictional: per kWh or per m3
+    PRIMARY KEY (source, start_date)
 );
