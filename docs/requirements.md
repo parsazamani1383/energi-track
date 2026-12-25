@@ -1,41 +1,18 @@
-# EnergiTrack — Requirements
+# EnergiTrack - Requirements
 
-## Project Objective
+## Objective
+Simulate how electricity and gas shortages affect production and energy use in an integrated steel plant, and provide a dataset for machine learning.
 
-EnergiTrack is a PostgreSQL database for managing and analyzing energy consumption and production activities in a fictional steel manufacturing plant.
+## Functional requirements
+- Describe production units, their capacity, minimum load and energy intensity.
+- Record hourly temperature and the electricity and gas limits of the plant.
+- Record equipment maintenance and failures.
+- Record planned and actual production, energy use and the limiting factor per unit per hour.
+- Keep energy tariffs over time and calculate energy cost.
+- Report production against plan, lost tonnage by cause and energy intensity.
 
-## Functional Requirements
+## Data analysis requirements
+Predict achievable production, electricity use and gas use.
 
-The system should be able to:
-
-* Manage production units.
-* Manage industrial equipment and their specifications.
-* Manage manufactured products.
-* Record hourly production quantities and scrap.
-* Record raw material consumption.
-* Record hourly energy consumption for each equipment.
-* Support electricity and natural gas as energy sources.
-* Manage energy tariffs over time.
-* Calculate energy consumption costs.
-* Record equipment maintenance operations.
-* Calculate equipment downtime when required.
-* Analyze energy consumption and energy efficiency.
-
-## Data Analysis Requirements
-
-The database should provide structured data that can later be used for:
-
-* Energy consumption analysis
-* Energy efficiency analysis
-* Energy consumption prediction
-* Energy anomaly detection
-
-## Scope
-
-The project does not include:
-
-* Inventory management
-* Purchasing and suppliers
-* Employee management
-* Accounting
-* Detailed metallurgical information
+## Out of scope
+Inventory accounting, purchasing, sales, employees and metallurgical detail.
